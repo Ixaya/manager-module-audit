@@ -118,4 +118,54 @@ final class Audit_eventsTest extends AuditTestCase
 		$this->assertNull($row['hash']);
 		$this->assertNull($row['prev_hash']);
 	}
+
+	/**
+	 * A request the framework identified by key (no session) still says who
+	 * acted: `MGR_Rest_Controller::$user_id` is that identity, and the recorder
+	 * reads it without the caller repeating it.
+	 */
+	public function test_a_key_authenticated_request_records_its_user_and_method(): void
+	{
+		$ci = get_instance();
+		$ci->user_id = self::$member_id;
+
+		try {
+			$row = $this->audit_row(Audit_events::record(['action' => 'note.created']));
+		} finally {
+			unset($ci->user_id);
+		}
+
+		$this->assertSame(self::$member_id, (int) $row['user_id']);
+		$this->assertSame('api_key', $row['auth_method']);
+		$this->assertNull($row['actor_label']);
+	}
+
+	/**
+	 * The identity snapshot describes the row's own user: recording an action
+	 * on somebody else never stamps the requester's identity on it.
+	 */
+	public function test_a_named_user_does_not_inherit_the_requesters_identity(): void
+	{
+		$ci = get_instance();
+		$ci->load->library('session');
+		$ci->session->set_userdata(['user_id' => self::$member_id, 'identity' => self::MEMBER_IDENTITY]);
+
+		try {
+			$other = $this->audit_row(Audit_events::record([
+				'action' => 'user.suspended',
+				'entity_type' => 'user',
+				'entity_id' => self::$admin_id,
+				'user_id' => self::$admin_id,
+			]));
+			$own = $this->audit_row(Audit_events::record(['action' => 'note.created']));
+		} finally {
+			$ci->session->unset_userdata(['user_id', 'identity']);
+		}
+
+		$this->assertSame(self::$admin_id, (int) $other['user_id']);
+		$this->assertNull($other['actor_label']);
+
+		$this->assertSame(self::$member_id, (int) $own['user_id']);
+		$this->assertSame(self::MEMBER_IDENTITY, $own['actor_label']);
+	}
 }

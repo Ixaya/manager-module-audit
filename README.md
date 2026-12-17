@@ -84,7 +84,7 @@ implements `list` and `verify` only, and the config entry above is the documente
 way to enable a module. Prove the install and create the table:
 
 ```bash
-bin/cli_run.sh manager/tools modules list      # audit  0.1.0  contract 1  enabled
+bin/cli_run.sh manager/tools modules list      # audit  0.1.1  contract 1  enabled
 bin/cli_run.sh manager/tools modules verify audit
 bin/cli_run.sh manager/tools migrate           # modules:audit:default -> 20261216234500
 ```
@@ -119,12 +119,20 @@ Every key is optional except `action`:
 | `actor_label` | overrides the identity snapshot |
 | `auth_method` | `password`, `passkey`, `oidc`, `saml`, `api_key`, `system`, `none` |
 
-The who, where and how come from the request, not the caller: `user_id` and the
-signed-in identity from the session, `ip` and `user_agent` from the input class,
-`auth_method` from the key when one identified the caller, from
-`session['sessions_auth_method']` when the sessions module recorded it, and
-`none` otherwise. `occurred_at` is always the server's clock — a caller cannot
-backdate an entry.
+The who, where and how come from the request, not the caller: the actor is the
+user the framework resolved for this request — the key's user on an
+`X-API-KEY` call (`MGR_Rest_Controller::$user_id`, which is protected, so the
+module reads it reflectively) and otherwise the session's — while `ip` and
+`user_agent` come from the input class and `auth_method` is `api_key` for a
+key-identified call, `session['sessions_auth_method']` when the sessions module
+recorded it, and `none` otherwise. `occurred_at` is always the server's clock —
+a caller cannot backdate an entry.
+
+`actor_label` is an identity snapshot of the row's **own** user: it is the
+signed-in identity only when the row names that same user, and `null` when the
+row is about somebody else (an admin acting on another account) or when a key
+identified the caller — a key carries no session identity. Pass `actor_label`
+explicitly to keep a snapshot the request cannot provide.
 
 `record()` returns the new row's id (`int` or `string`, per the driver's fetch
 type), or `null` when the entry was not written.

@@ -109,7 +109,9 @@ final class Audit_recorder
 		}
 
 		$access = new Audit_access();
-		$user_id = $event['user_id'] ?? $access->current_user_id();
+		$framework_user_id = $this->framework_user_id();
+		$requester_id = $framework_user_id ?? $access->current_user_id();
+		$user_id = $event['user_id'] ?? $requester_id;
 		if ($user_id !== null && (!is_numeric($user_id) || (int) $user_id < 1)) {
 			throw new InvalidArgumentException('audit: user_id must be a positive integer or null.');
 		}
@@ -117,10 +119,10 @@ final class Audit_recorder
 		return [
 			'occurred_at' => mgr_get_now_date_time_sql_format(),
 			'user_id' => $user_id === null ? null : (int) $user_id,
-			'actor_label' => $this->label($event['actor_label'] ?? null, $access),
+			'actor_label' => $this->label($event['actor_label'] ?? null, $access, $user_id === null ? null : (int) $user_id, $requester_id, $framework_user_id),
 			'ip' => (string) $this->CI->input->ip_address(),
 			'user_agent' => $this->user_agent(),
-			'auth_method' => $this->auth_method($event['auth_method'] ?? null),
+			'auth_method' => $this->auth_method($event['auth_method'] ?? null, $framework_user_id),
 			'action' => $action,
 			'entity_type' => $this->short_text($event['entity_type'] ?? null, 'entity_type', 100),
 			'entity_id' => $this->short_text($event['entity_id'] ?? null, 'entity_id', 191, allow_int: true),
@@ -133,18 +135,52 @@ final class Audit_recorder
 		];
 	}
 
-	/** The actor's own identity, kept on the row so it survives the user being deleted. */
-	protected function label(mixed $given, Audit_access $access): ?string
+	/**
+	 * The identity snapshot — and only when it describes this row's own user.
+	 *
+	 * A key carries no session identity, and an entry about somebody else must
+	 * not wear the requester's name; pass `actor_label` to keep one there.
+	 */
+	protected function label(mixed $given, Audit_access $access, ?int $user_id, ?int $requester_id, ?int $framework_user_id): ?string
 	{
 		if ($given !== null) {
 			return $this->short_text($given, 'actor_label', 191);
 		}
 
+		if ($user_id === null || $user_id !== $requester_id || $framework_user_id !== null) {
+			return null;
+		}
+
 		return $access->current_identity();
 	}
 
+	/**
+	 * The actor the framework already resolved for this request.
+	 *
+	 * `MGR_Rest_Controller::$user_id` holds the key's user and is protected, so
+	 * a library cannot read it as a property; it is read reflectively instead
+	 * of asking every caller to repeat an identity the request already carries.
+	 */
+	protected function framework_user_id(): ?int
+	{
+		$reflection = new ReflectionObject($this->CI);
+
+		if (!$reflection->hasProperty('user_id')) {
+			return null;
+		}
+
+		$property = $reflection->getProperty('user_id');
+		if ($property->isStatic()) {
+			return null;
+		}
+
+		$user_id = $property->getValue($this->CI);
+
+		return is_numeric($user_id) && (int) $user_id > 0 ? (int) $user_id : null;
+	}
+
 	/** How this request proved who it is; the caller may say when it knows better. */
-	protected function auth_method(mixed $given): string
+	protected function auth_method(mixed $given, ?int $framework_user_id): string
 	{
 		if ($given !== null) {
 			if (!is_string($given) || !in_array($given, self::AUTH_METHODS, true)) {
@@ -154,7 +190,7 @@ final class Audit_recorder
 			return $given;
 		}
 
-		if (is_numeric($this->CI->user_id ?? null) && (int) $this->CI->user_id > 0) {
+		if ($framework_user_id !== null) {
 			return 'api_key';
 		}
 
