@@ -1,2 +1,2 @@
 * text=auto eol=lf
-/audit/tests/.phpunit.cache export-ignore
+/tests/.phpunit.cache export-ignore

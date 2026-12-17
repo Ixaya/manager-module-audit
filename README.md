@@ -18,20 +18,20 @@ and after.
 
 | Path | What it is |
 |---|---|
-| `audit/module.json` | the manifest: contract v1 fields and the table the module owns |
-| `audit/config/audit.php` | the shipped defaults — permissions, chain, purge, paging |
-| `audit/migrations/default/20261216234500_Audit_audit_event.php` | `audit_event` and the four indexes the filters use |
-| `audit/models/Audit_event.php` | reads, and a write surface that refuses to change a row |
-| `audit/libraries/Audit_events.php` | the event contract (`Audit_events::record()`) |
-| `audit/libraries/Audit_recorder.php` | validates an event, resolves the request's actor, writes one row |
-| `audit/libraries/Audit_lib.php` | filters, paging, export, chain verification, purge |
-| `audit/libraries/Audit_access.php` | who may read and who may purge |
-| `audit/libraries/Audit_chain.php` | the seal one entry carries |
-| `audit/libraries/Audit_export.php` | JSON and CSV of the same rows |
-| `audit/libraries/Audit_config.php` | the module defaults with the project's file on top |
-| `audit/controllers/api/Events.php` | `GET index`, `GET export`, `GET verify`, `POST purge` |
-| `audit/controllers/Tools.php` | CLI: `verify` and `purge` |
-| `audit/tests/` | the suite: the contract, append-only, export, permission, chain |
+| `module.json` | the manifest: contract v1 fields and the table the module owns |
+| `config/audit.php` | the shipped defaults — permissions, chain, purge, paging |
+| `migrations/default/20261216234500_Audit_audit_event.php` | `audit_event` and the four indexes the filters use |
+| `models/Audit_event.php` | reads, and a write surface that refuses to change a row |
+| `libraries/Audit_events.php` | the event contract (`Audit_events::record()`) |
+| `libraries/Audit_recorder.php` | validates an event, resolves the request's actor, writes one row |
+| `libraries/Audit_lib.php` | filters, paging, export, chain verification, purge |
+| `libraries/Audit_access.php` | who may read and who may purge |
+| `libraries/Audit_chain.php` | the seal one entry carries |
+| `libraries/Audit_export.php` | JSON and CSV of the same rows |
+| `libraries/Audit_config.php` | the module defaults with the project's file on top |
+| `controllers/api/Events.php` | `GET index`, `GET export`, `GET verify`, `POST purge` |
+| `controllers/Tools.php` | CLI: `verify` and `purge` |
+| `tests/` | the suite: the contract, append-only, export, permission, chain |
 | `LICENSE` | MIT, Copyright (c) 2026 Ixaya |
 
 The framework's base model declares a `$save_history` property and implements
@@ -44,17 +44,22 @@ instead of one table at a time.
 composer require ixaya/manager-module-audit
 ```
 
-A module installed under `vendor/` is not on the framework's module path until
-the project registers the package root as a location
-(`application/config/config.php`). The **offset** is relative to
-`application/controllers/`, and it has to start with `../../`:
+The package **is** the module: `module.json` sits at the root of what Composer
+installs, beside `controllers/`, and the name it declares is the module's. The
+install lands in `vendor/`, which is not one of Manager's module locations, so
+the project exposes it as one — the last segment of the path names the module:
 
-```php
-$config['modules_locations'] = [
-	APPPATH . 'modules/' => '../modules/',
-	FCPATH . '../vendor/ixaya/manager-module-audit/' => '../../vendor/ixaya/manager-module-audit/',
-] + $config['modules_locations'];
+```bash
+ln -sfn ../../vendor/ixaya/manager-module-audit application/modules/audit
 ```
+
+A `modules_locations` entry keyed on `vendor/ixaya/manager-module-audit/` does
+**not** work: the loader takes the module name from that last segment, so such
+an entry is a module called `manager-module-audit` and every `audit/…` library
+answers *"Unable to load the requested class"*. Measured both ways; the link is
+what resolves. `application/modules/` is a module location already, so no config
+file changes: the link's target is relative to the directory the link lives in,
+and CI reads the module there as `audit`.
 
 Then enable it — the framework's module registry reads
 `application/config/modules.php`:
@@ -84,7 +89,7 @@ implements `list` and `verify` only, and the config entry above is the documente
 way to enable a module. Prove the install and create the table:
 
 ```bash
-bin/cli_run.sh manager/tools modules list      # audit  0.1.1  contract 1  enabled
+bin/cli_run.sh manager/tools modules list      # audit  0.2.0  contract 1  enabled
 bin/cli_run.sh manager/tools modules verify audit
 bin/cli_run.sh manager/tools migrate           # modules:audit:default -> 20261216234500
 ```
@@ -308,11 +313,11 @@ The suite boots the **consumer project's** framework, so it needs a project that
 has this module installed:
 
 ```bash
-MGR_PROJECT_ROOT="$PWD" vendor/bin/phpunit -c vendor/ixaya/manager-module-audit/audit/phpunit.xml
+MGR_PROJECT_ROOT="$PWD" vendor/bin/phpunit -c vendor/ixaya/manager-module-audit/phpunit.xml
 ```
 
 ```bash
-vendor/bin/phpstan analyse -c vendor/ixaya/manager-module-audit/audit/phpstan.neon --memory-limit=2G
+vendor/bin/phpstan analyse -c vendor/ixaya/manager-module-audit/phpstan.neon --memory-limit=2G
 ```
 
 ## Out of scope

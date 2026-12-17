@@ -4,7 +4,7 @@ use PhpCsFixer\Config;
 use PhpCsFixer\Finder;
 
 $finder = Finder::create()
-	->in(__DIR__ . '/audit')
+	->in(__DIR__)
 	->name('*.php')
 	->ignoreDotFiles(true)
 	->ignoreVCS(true);
